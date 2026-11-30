@@ -47,6 +47,10 @@ exclude = [
     # gnu.org/software/* reliably times out from GH runners (>30s+5retries).
     # The destination is genuine and stable; the path between is slow.
     "^https://www\\.gnu\\.org/",
+    # The markdownlint rule list answers GH runners with 503 often enough to
+    # fail four runs in six days (#261), retries included, while returning
+    # 200 everywhere else. Exact URL only: other markdownlint links stay checked.
+    "^https://github\\.com/DavidAnson/markdownlint/blob/main/doc/Rules\\.md$",
 ]
 
 # Skip these paths entirely.
