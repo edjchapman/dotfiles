@@ -47,9 +47,14 @@ jobs:
               # between runs so a slow azure.archive.ubuntu.com mirror only
               # hurts the cache-miss path, not every subsequent run. Also
               # uses a single composite get + install in fewer round-trips.
+              #
+              # Every name must resolve on the current runner image. v1 of the
+              # action does not fail on one that doesn't: it caches the empty
+              # result and restores zero packages from then on, as it did when
+              # the image dropped libgdk-pixbuf2.0-dev.
               uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9  # v1
               with:
-                  packages: libcairo2-dev libpango1.0-dev libgdk-pixbuf2.0-dev libffi-dev
+                  packages: libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libffi-dev
                   version: 1.0
             - uses: actions/setup-python@v7
               with:
