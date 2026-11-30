@@ -9,7 +9,7 @@ name: scheduled-check
 on:
     schedule:
         # Mondays 10:00 UTC — runs after the Monday-morning update-* workflows
-        # (update-externals 09:15, update-vscode 09:30, update-mas 09:45)
+        # (update-precommit 09:00, update-externals 09:15, update-mas 09:45)
         - cron: '0 10 * * 1'
     workflow_dispatch:
 
