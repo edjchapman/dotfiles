@@ -17,7 +17,10 @@ Repo-level merge settings reinforce this:
 
 - Squash-merge only (`merge-commit` and `rebase-merge` disabled).
 - Auto-delete branch on merge.
-- Squash commit defaults: title from PR title, message from PR body.
+- Squash commit defaults: title from PR title, message blank.
+
+!!! warning "Keep the squash message blank"
+    GitHub skips every push-triggered workflow for a commit whose message contains `[skip ci]`. Dependabot PR bodies quote upstream commit titles, so with the PR body as the squash message, merging #253 put that marker on `main` and CI, Docs, Release and Auto-rebase never ran ([#260](https://github.com/edjchapman/dotfiles/issues/260)). The PR description stays on the PR. A footer release-please must read (`BREAKING CHANGE:`, `Release-As:`) has to be typed into the merge dialog; for a breaking change, `!` in the title does the same job.
 
 ## Check stages
 
@@ -72,7 +75,7 @@ gh api -X PATCH repos/edjchapman/dotfiles \
   -F allow_squash_merge=true \
   -F delete_branch_on_merge=true \
   -f squash_merge_commit_title=PR_TITLE \
-  -f squash_merge_commit_message=PR_BODY
+  -f squash_merge_commit_message=BLANK
 
 gh api -X PUT repos/edjchapman/dotfiles/branches/main/protection --input - <<'JSON'
 {
@@ -115,7 +118,7 @@ JSON
 
 ```bash
 gh api repos/edjchapman/dotfiles/branches/main/protection -q '.required_status_checks.contexts'
-gh api repos/edjchapman/dotfiles -q '.allow_squash_merge,.allow_merge_commit,.allow_rebase_merge,.delete_branch_on_merge'
+gh api repos/edjchapman/dotfiles -q '.allow_squash_merge,.allow_merge_commit,.allow_rebase_merge,.delete_branch_on_merge,.squash_merge_commit_title,.squash_merge_commit_message'
 ```
 
 ## Updating the required-checks list
