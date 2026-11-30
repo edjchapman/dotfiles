@@ -24,7 +24,7 @@ The only thing this command mutates is the source repo's git state (step 1). Eve
 
 Run `gh pr list --state open --json number,title,isDraft,headRefName,statusCheckRollup`.
 
-Call out the self-update PRs — branches `chore/weekly-externals-update`, `chore/weekly-precommit-update`, `chore/weekly-mas-availability`, `chore/weekly-vscode-health` — and the release-please PR, each with its draft state and check result. Do not mark ready, merge or close any of them; ask first.
+Call out the self-update PRs — branches `chore/weekly-externals-update`, `chore/weekly-precommit-update`, `chore/weekly-mas-availability` — and the release-please PR, each with its draft state and check result. Do not mark ready, merge or close any of them; ask first.
 
 ## 3. External pins
 
