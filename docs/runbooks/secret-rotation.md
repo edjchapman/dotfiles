@@ -49,7 +49,7 @@ If `git diff --stat` shows any non-`.age` file containing a credential, **stop**
 
 ## Rotate `BOT_PAT` (the CI bot token)
 
-`BOT_PAT` is a **GitHub Actions secret**, not an age blob — nothing in this repo holds it and chezmoi plays no part. Five workflows read it, each falling back to `GITHUB_TOKEN` when it is unset: `auto-rebase`, `update-externals`, `update-mas`, `update-precommit`, `update-vscode`. It exists so bot-authored PRs trigger CI; a `GITHUB_TOKEN`-authored PR would not (GitHub's anti-recursion guard).
+`BOT_PAT` is a **GitHub Actions secret**, not an age blob — nothing in this repo holds it and chezmoi plays no part. Five workflows read it, each falling back to `GITHUB_TOKEN` when it is unset: `auto-rebase`, `release-please`, `update-externals`, `update-mas`, `update-precommit`. It exists so bot-authored PRs trigger CI; a `GITHUB_TOKEN`-authored PR would not (GitHub's anti-recursion guard).
 
 ```bash
 # 1. Create a fine-grained PAT scoped to this repository, with
@@ -61,7 +61,7 @@ gh secret set BOT_PAT --repo edjchapman/dotfiles
 gh workflow run auto-rebase.yml
 ```
 
-**Record the expiry date somewhere you will see it.** A dead `BOT_PAT` is not obvious: `auto-rebase` fails immediately because the token sits on its `checkout` step, but the four `update-*` workflows only touch it when they actually have something to raise a PR for — so they report green while their `Create draft PR` step is `skipped`. That combination hid a revoked PAT from 2026-06-23 to 2026-08-14. Every workflow's first step now validates the token and fails with an explicit message naming the secret and the remedy.
+**Record the expiry date somewhere you will see it.** A dead `BOT_PAT` is not obvious: `auto-rebase` fails immediately because the token sits on its `checkout` step, but the three `update-*` workflows only touch it when they actually have something to raise a PR for — so they report green while their `Create draft PR` step is `skipped`. That combination hid a revoked PAT from 2026-06-23 to 2026-08-14. Every workflow's first step now validates the token and fails with an explicit message naming the secret and the remedy.
 
 To retire the PAT instead, delete the secret — each workflow falls back to `GITHUB_TOKEN`, at the cost of bot PRs no longer auto-triggering CI.
 
