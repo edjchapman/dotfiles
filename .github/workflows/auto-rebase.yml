@@ -72,6 +72,18 @@ jobs:
                       echo "No open same-repo PRs to rebase."
                       exit 0
                   fi
+                  # comment_once <pr> <marker> <text> — comment unless an earlier
+                  # run already left this marker on the PR. The job runs once
+                  # per merge to main, so a batch of merges would otherwise
+                  # repeat the same comment, and email, per merge.
+                  comment_once() {
+                      local num=$1 marker=$2 text=$3 seen
+                      seen=$(gh pr view "$num" --json comments --jq '.comments[].body' || true)
+                      case "$seen" in
+                          *"$marker"*) return 0 ;;
+                      esac
+                      gh pr comment "$num" --body "$(printf '%s\n%s' "$marker" "$text")" || true
+                  }
                   failures=0
                   while IFS=$'\t' read -r num branch; do
                       [ -z "$num" ] && continue
@@ -93,25 +105,16 @@ jobs:
                               # "stale info" is the lease losing a race with
                               # another push, and the next run retries it.
                               # Any other rejection recurs until someone acts
-                              # (#259), so say so on the PR — once, or a run
-                              # of merges would repeat it per merge.
+                              # (#259), so say so on the PR.
                               if [ "$reason" != "stale info" ]; then
-                                  marker='<!-- auto-rebase: push rejected -->'
-                                  seen=$(gh pr view "$num" --json comments --jq '.comments[].body' || true)
-                                  case "$seen" in
-                                      *"$marker"*) ;;
-                                      *)
-                                          body=$(printf '%s\n%s' "$marker" \
-                                              "Auto-rebase onto \`main\` could not push this branch: $reason. Update it by hand: \`gh pr update-branch $num\`.")
-                                          gh pr comment "$num" --body "$body" || true
-                                          ;;
-                                  esac
+                                  comment_once "$num" '<!-- auto-rebase: push rejected -->' \
+                                      "Auto-rebase onto \`main\` could not push this branch: $reason. Update it by hand: \`gh pr update-branch $num\`."
                               fi
                           fi
                       else
                           git rebase --abort || true
                           echo "::warning::Rebase conflict on PR #$num — leaving branch untouched."
-                          gh pr comment "$num" --body \
+                          comment_once "$num" '<!-- auto-rebase: conflict -->' \
                               "Auto-rebase onto \`main\` hit a conflict and was skipped. Rebase manually: \`git fetch origin main && git rebase origin/main\`."
                           failures=$((failures + 1))
                       fi
