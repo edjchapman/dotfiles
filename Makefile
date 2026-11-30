@@ -9,6 +9,13 @@ ARCHES := arm64 amd64
 SHFMT_FLAGS := -i 4 -ci -bn
 SH_FILES := $(shell find . -type f \( -name '*.sh' -o -name 'executable_*' \) -not -path './.git/*')
 
+# Seconds bats allows one test (setup and teardown included) before failing
+# it. Without a cap, a test blocked on a read hangs `make ci` silently, and
+# for as long as nobody notices (#197). Override per run:
+# `make test-bats BATS_TEST_TIMEOUT=600`.
+BATS_TEST_TIMEOUT ?= 120
+export BATS_TEST_TIMEOUT
+
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-25s\033[0m %s\n", $$1, $$2}'
