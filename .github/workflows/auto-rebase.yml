@@ -4,7 +4,9 @@ name: Auto-rebase open PRs
 # Whenever main advances, rebase every open same-repo PR onto the new tip and
 # force-push the result. PRs from forks are skipped (the token can't push to a
 # fork's branch). On rebase conflict, the bot comments on the PR and leaves
-# the branch untouched.
+# the branch untouched. It also comments when GitHub rejects the push: the PAT
+# has no Workflows permission by choice (#259), so a rebase that rewrites a
+# workflow file is refused and the PR needs `gh pr update-branch`.
 #
 # Token: prefers `BOT_PAT` (a fine-grained PAT) and falls back to GITHUB_TOKEN.
 # The PAT path re-triggers downstream CI automatically. The fallback path does
@@ -77,11 +79,34 @@ jobs:
                       git fetch origin "$branch" "+refs/heads/$branch:refs/remotes/origin/$branch"
                       git checkout -B "$branch" "origin/$branch"
                       if git rebase origin/main; then
-                          if git push --force-with-lease origin "$branch"; then
+                          if push_out=$(git push --force-with-lease origin "$branch" 2>&1); then
+                              printf '%s\n' "$push_out"
                               echo "Rebased PR #$num onto main."
                           else
-                              echo "::warning::Force-push failed for PR #$num — branch advanced concurrently."
+                              printf '%s\n' "$push_out"
+                              # git's own reason: the parenthesised tail of
+                              # its " ! [remote rejected] a -> a (...)" line.
+                              reason=$(printf '%s\n' "$push_out" | sed -nE '/^ ! \[/{s/^ ! \[[^]]*\] [^(]*\((.*)\)$/\1/p;q;}')
+                              reason=${reason:-unknown, see the run log}
+                              echo "::warning::Push failed for PR #$num: $reason"
                               failures=$((failures + 1))
+                              # "stale info" is the lease losing a race with
+                              # another push, and the next run retries it.
+                              # Any other rejection recurs until someone acts
+                              # (#259), so say so on the PR — once, or a run
+                              # of merges would repeat it per merge.
+                              if [ "$reason" != "stale info" ]; then
+                                  marker='<!-- auto-rebase: push rejected -->'
+                                  seen=$(gh pr view "$num" --json comments --jq '.comments[].body' || true)
+                                  case "$seen" in
+                                      *"$marker"*) ;;
+                                      *)
+                                          body=$(printf '%s\n%s' "$marker" \
+                                              "Auto-rebase onto \`main\` could not push this branch: $reason. Update it by hand: \`gh pr update-branch $num\`.")
+                                          gh pr comment "$num" --body "$body" || true
+                                          ;;
+                                  esac
+                              fi
                           fi
                       else
                           git rebase --abort || true
