@@ -36,7 +36,11 @@ jobs:
             - uses: actions/checkout@v7
             - uses: mfinelli/setup-shfmt@a25fda4c1fe115aec0f85e04126610841bc3141d  # v4
               with:
-                  shfmt-version: 3.10.0
+                  # Keep in step with the scop/pre-commit-shfmt rev in
+                  # .pre-commit-config.yaml; brew and scheduled-check.yml run the
+                  # latest. Versions disagree on layout (3.15.0 moved `&&` inside
+                  # `[[ ]]` to line starts), so a lagging pin fails one of them.
+                  shfmt-version: 3.15.0
             - run: make fmt-check
 
     yaml:
