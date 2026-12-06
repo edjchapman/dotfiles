@@ -107,6 +107,9 @@ cask "microsoft-word"
 
 # Desktop Apps — Utilities
 cask "bluesnooze"
+{{ if eq .machine_type "personal" -}}
+cask "raspberry-pi-imager"
+{{ end -}}
 
 # Desktop Apps — Privacy & Security
 cask "fing"
@@ -124,6 +127,7 @@ cask "android-platform-tools"
 
 # Desktop Apps — Media & Social
 cask "tidal"
+cask "vlc"
 cask "whatsapp"
 
 # Desktop Apps — Crypto
