@@ -278,7 +278,7 @@ sudo softwareupdate --schedule on
 sudo defaults write /Library/Preferences/com.apple.SoftwareUpdate AutomaticDownload -bool true
 sudo defaults write /Library/Preferences/com.apple.SoftwareUpdate ConfigDataInstall -bool true
 sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false
-if fdesetup status | grep -q "FileVault is On"; then echo on; fi
+if grep -q "FileVault is On" < <(fdesetup status); then echo on; fi
 launchctl bootout "gui/$(id -u)" /nonexistent 2>/dev/null || true
 sudo rm -rf /Library/Google/GoogleSoftwareUpdate
 rm -rf "$HOME/Library/Google/GoogleSoftwareUpdate"

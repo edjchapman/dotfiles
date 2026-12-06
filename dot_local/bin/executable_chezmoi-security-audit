@@ -88,7 +88,7 @@ fi
 # ------------------------------------------------------------------------------
 if command -v csrutil >/dev/null 2>&1; then
     sip_status=$(csrutil status 2>/dev/null)
-    if printf '%s' "$sip_status" | grep -qi 'enabled'; then
+    if grep -qi 'enabled' <<<"$sip_status"; then
         check "System Integrity Protection" ok
     else
         check "System Integrity Protection" fail "SIP disabled — boot into recovery and run \`csrutil enable\`"
@@ -103,7 +103,7 @@ fi
 # (parity with the SIP check above; spctl isn't script-set here either).
 # ------------------------------------------------------------------------------
 if command -v spctl >/dev/null 2>&1; then
-    if spctl --status 2>/dev/null | grep -qi 'assessments enabled'; then
+    if grep -qi 'assessments enabled' < <(spctl --status 2>/dev/null); then
         check "Gatekeeper" ok
     else
         check "Gatekeeper" fail "Gatekeeper disabled — \`sudo spctl --master-enable\`"
@@ -119,13 +119,13 @@ fi
 FW_BIN=/usr/libexec/ApplicationFirewall/socketfilterfw
 if [[ -x $FW_BIN ]]; then
     fw_global=$("$FW_BIN" --getglobalstate 2>/dev/null)
-    if printf '%s' "$fw_global" | grep -qiE 'enabled|State = 1|State = 2'; then
+    if grep -qiE 'enabled|State = 1|State = 2' <<<"$fw_global"; then
         check "Firewall enabled" ok
     else
         check "Firewall enabled" fail "${fw_global:-unknown} — \`sudo $FW_BIN --setglobalstate on\`"
     fi
     fw_stealth=$("$FW_BIN" --getstealthmode 2>/dev/null)
-    if printf '%s' "$fw_stealth" | grep -qi 'on'; then
+    if grep -qi 'on' <<<"$fw_stealth"; then
         check "Firewall stealth mode" ok
     else
         check "Firewall stealth mode" fail "${fw_stealth:-unknown} — \`sudo $FW_BIN --setstealthmode on\`"
@@ -166,9 +166,9 @@ fi
 # (good), enabled => on (bad). Unknown/unreadable => skip, never a false fail.
 # ------------------------------------------------------------------------------
 rae=$(launchctl print-disabled system 2>/dev/null | grep -i 'com.apple.AEServer')
-if printf '%s' "$rae" | grep -qiE 'AEServer" => (true|disabled)'; then
+if grep -qiE 'AEServer" => (true|disabled)' <<<"$rae"; then
     check "Remote Apple Events off" ok
-elif printf '%s' "$rae" | grep -qiE 'AEServer" => (false|enabled)'; then
+elif grep -qiE 'AEServer" => (false|enabled)' <<<"$rae"; then
     check "Remote Apple Events off" fail "remote AppleScript enabled — \`sudo systemsetup -setremoteappleevents off\` (needs Full Disk Access) or disable via System Settings ➜ General ➜ Sharing"
 else
     check "Remote Apple Events off" skip
@@ -181,9 +181,9 @@ fi
 # off (good), enabled => on (bad); unknown/unreadable => skip, never a false fail.
 # ------------------------------------------------------------------------------
 sshd_state=$(launchctl print-disabled system 2>/dev/null | grep -i 'com.openssh.sshd')
-if printf '%s' "$sshd_state" | grep -qiE 'sshd" => (true|disabled)'; then
+if grep -qiE 'sshd" => (true|disabled)' <<<"$sshd_state"; then
     check "SSH remote login off" ok
-elif printf '%s' "$sshd_state" | grep -qiE 'sshd" => (false|enabled)'; then
+elif grep -qiE 'sshd" => (false|enabled)' <<<"$sshd_state"; then
     check "SSH remote login off" fail "SSH remote login enabled — \`sudo systemsetup -f -setremotelogin off\` or System Settings ➜ General ➜ Sharing ➜ Remote Login"
 else
     check "SSH remote login off" skip
@@ -284,7 +284,7 @@ if [[ -d $ssh_dir ]]; then
     for kf in "$ssh_dir"/id_* "$ssh_dir"/*_id_* "$ssh_dir"/*.pem; do
         [[ -f $kf && ! $kf == *.pub ]] || continue
         # Skip files that don't look like private keys.
-        if head -1 "$kf" 2>/dev/null | grep -qE 'BEGIN.*PRIVATE KEY'; then
+        if grep -qE 'BEGIN.*PRIVATE KEY' < <(head -1 "$kf" 2>/dev/null); then
             ssh_keys_seen=$((ssh_keys_seen + 1))
             if ssh-keygen -y -P "" -f "$kf" >/dev/null 2>&1; then
                 ssh_keys_unprotected=$((ssh_keys_unprotected + 1))
@@ -503,7 +503,7 @@ check_auto_updates() {
     while IFS=$'\t' read -r _ su_scope su_key su_want; do
         [[ -n $su_key ]] || continue
         if [[ $su_scope == schedule ]]; then
-            softwareupdate --schedule 2>/dev/null | grep -qi "turned $su_want" || au_off+=("automatic-check")
+            grep -qi "turned $su_want" < <(softwareupdate --schedule 2>/dev/null) || au_off+=("automatic-check")
         else
             [[ $(defaults read "$su_domain" "$su_key" 2>/dev/null) == "$su_want" ]] || au_off+=("$su_key")
         fi

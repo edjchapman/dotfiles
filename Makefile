@@ -22,14 +22,16 @@ help: ## Show this help
 
 lint: ## Run ShellCheck on all .sh, .sh.tmpl, executable_* files
 	@echo "Running ShellCheck..."
-	@find . -type f \( -name '*.sh' -o -name 'executable_*' \) -not -path './.git/*' | while read -r file; do \
+	@failed=0; \
+	for file in $(SH_FILES); do \
 		echo "  $$file"; \
-		shellcheck -s bash "$$file"; \
-	done
-	@find . -name '*.sh.tmpl' -not -path './.git/*' | while read -r file; do \
+		shellcheck -s bash "$$file" || failed=1; \
+	done; \
+	for file in $$(find . -name '*.sh.tmpl' -not -path './.git/*'); do \
 		echo "  $$file (template)"; \
-		scripts/strip-template-actions.sh "$$file" | shellcheck -s bash -; \
-	done
+		scripts/strip-template-actions.sh "$$file" | shellcheck -s bash - || failed=1; \
+	done; \
+	[ "$$failed" -eq 0 ] || { echo "ShellCheck reported findings (listed above)."; exit 1; }
 	@echo "All ShellCheck checks passed."
 
 fmt: ## Format shell scripts in place with shfmt
