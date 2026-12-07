@@ -54,7 +54,7 @@ sudo rm -f /etc/kcpassword
 
 # Assert FileVault is on (report only — never force-enable non-interactively,
 # which would generate a recovery key and force a reboot)
-if fdesetup status | grep -q "FileVault is On"; then
+if grep -q "FileVault is On" < <(fdesetup status); then
     echo "FileVault: on."
 else
     echo "FileVault: OFF — enable it in System Settings > Privacy & Security."

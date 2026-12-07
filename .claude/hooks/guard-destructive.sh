@@ -164,7 +164,7 @@ case "$scan" in
         # NOTE: this --encrypt allow-path is effectively unreachable — settings.json
         # denies Bash(chezmoi add:*) outright, and deny wins before this hook runs.
         # Kept as documentation of intent; /add-secret walks the user through encryption.
-        if printf '%s' "$scan" | grep -q -- '--encrypt'; then
+        if grep -q -- '--encrypt' <<<"$scan"; then
             exit 0
         fi
         block "Refusing 'chezmoi add' without --encrypt. If this file contains secrets, re-run with --encrypt. If it is non-secret, ask the user to confirm and run it themselves."
@@ -203,10 +203,13 @@ case "$scan" in
         if [ -z "$push_seg" ]; then
             push_seg=$scan
         fi
-        if printf '%s' "$push_seg" | grep -qE -- '--force|(^|[^A-Za-z0-9_-])-[a-zA-Z]*f[a-zA-Z]*([^A-Za-z0-9_-]|$)'; then
+        # Here-strings, not `printf | grep -q`: under pipefail a grep that exits
+        # on its first match can leave printf killed by SIGPIPE, the pipeline
+        # reads as "no match", and the block below is skipped — fail-open.
+        if grep -qE -- '--force|(^|[^A-Za-z0-9_-])-[a-zA-Z]*f[a-zA-Z]*([^A-Za-z0-9_-]|$)' <<<"$push_seg"; then
             block "Refusing force-push. It can rewrite remote history; run it yourself if you truly need to."
         fi
-        if printf '%s' "$push_seg" | grep -qE -- '(^|[^A-Za-z0-9_-])(main|master)([^A-Za-z0-9_-]|$)'; then
+        if grep -qE -- '(^|[^A-Za-z0-9_-])(main|master)([^A-Za-z0-9_-]|$)' <<<"$push_seg"; then
             block "Refusing to push to main/master. Push a feature branch and open a PR instead."
         fi
         # The implicit-push check must consult the repo the push runs in, not
