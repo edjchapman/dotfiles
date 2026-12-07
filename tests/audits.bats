@@ -231,6 +231,61 @@ run_refresh_with_output() { # <softwareupdate-output>
         "$WORKDIR/su-cache-dir/softwareupdate.txt"
 }
 
+# Run the real su_cache_is_fresh with a stub `stat` first on PATH that speaks
+# only one dialect and reports the given mtime. The GNU stub fails `-f %m` the
+# way coreutils does: filesystem info on stdout, exit 1.
+run_cache_freshness() { # <gnu|bsd> <mtime-epoch> [cache-file]
+    sed -n '/^su_cache_is_fresh()/,/^}/p' "$SECURITY_AUDIT" >"$WORKDIR/fresh.bash"
+    grep -q 'su_cache_is_fresh()' "$WORKDIR/fresh.bash"
+    printf 'su_cache_is_fresh "$1" 86400\n' >>"$WORKDIR/fresh.bash"
+
+    mkdir -p "$WORKDIR/stat-bin"
+    : >"$WORKDIR/su-cache-file"
+    if [ "$1" = gnu ]; then
+        cat >"$WORKDIR/stat-bin/stat" <<EOF
+#!/bin/bash
+if [ "\$1" = -c ]; then echo "$2"; exit 0; fi
+printf '  File: "%s"\n    ID: 0 Namelen: ? Type: apfs\n' "\$3"
+exit 1
+EOF
+    else
+        cat >"$WORKDIR/stat-bin/stat" <<EOF
+#!/bin/bash
+if [ "\$1" = -f ]; then echo "$2"; exit 0; fi
+echo 'stat: illegal option -- c' >&2
+exit 1
+EOF
+    fi
+    chmod +x "$WORKDIR/stat-bin/stat"
+
+    PATH="$WORKDIR/stat-bin:$PATH" run bash "$WORKDIR/fresh.bash" \
+        "${3:-$WORKDIR/su-cache-file}"
+}
+
+@test "update cache: a recent scan is fresh when GNU stat is first on PATH" {
+    # Homebrew coreutils puts GNU stat ahead of /usr/bin/stat. A BSD-only
+    # `stat -f %m` then yields no usable mtime, so every audit rescanned.
+    run_cache_freshness gnu "$(($(date +%s) - 60))"
+    [ "$status" -eq 0 ]
+}
+
+@test "update cache: a recent scan is fresh when BSD stat is first on PATH" {
+    run_cache_freshness bsd "$(($(date +%s) - 60))"
+    [ "$status" -eq 0 ]
+}
+
+@test "update cache: a scan older than the TTL is stale under either stat" {
+    run_cache_freshness gnu "$(($(date +%s) - 90000))"
+    [ "$status" -eq 1 ]
+    run_cache_freshness bsd "$(($(date +%s) - 90000))"
+    [ "$status" -eq 1 ]
+}
+
+@test "update cache: a missing cache file is stale" {
+    run_cache_freshness gnu "$(date +%s)" "$WORKDIR/no-such-cache"
+    [ "$status" -eq 1 ]
+}
+
 @test "a completed softwareupdate scan replaces the cache" {
     run_refresh_with_output 'Software Update Tool
 

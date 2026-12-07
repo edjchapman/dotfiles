@@ -554,12 +554,18 @@ SU_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/chezmoi-security"
 SU_CACHE="$SU_CACHE_DIR/softwareupdate.txt"
 SU_TTL=86400
 mkdir -p "$SU_CACHE_DIR" 2>/dev/null || true
-need_refresh=1
-if [[ -f $SU_CACHE ]]; then
-    mtime=$(stat -f %m "$SU_CACHE" 2>/dev/null)
+su_cache_is_fresh() { # <cache-file> <ttl-seconds>
+    local mtime
+    [[ -f $1 ]] || return 1
+    # GNU form first: Homebrew coreutils puts GNU stat ahead of /usr/bin/stat,
+    # where a bare `stat -f %m` yields no mtime and every audit rescanned. See
+    # the matching comment in chezmoi-drift-check for why this order is safe.
+    mtime=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null)
     [[ $mtime =~ ^[0-9]+$ ]] || mtime=0
-    (($(date +%s) - mtime < SU_TTL)) && need_refresh=0
-fi
+    (($(date +%s) - mtime < $2))
+}
+need_refresh=1
+su_cache_is_fresh "$SU_CACHE" "$SU_TTL" && need_refresh=0
 # softwareupdate -l is slow enough that a closed terminal or a logout can end
 # the audit mid-call, which used to strand the half-written temp file in the
 # cache dir for good. EXIT alone is enough: bash 3.2 and 5 both run it when
