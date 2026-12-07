@@ -560,12 +560,23 @@ if [[ -f $SU_CACHE ]]; then
     [[ $mtime =~ ^[0-9]+$ ]] || mtime=0
     (($(date +%s) - mtime < SU_TTL)) && need_refresh=0
 fi
-if ((need_refresh)) && command -v softwareupdate >/dev/null 2>&1; then
-    if softwareupdate -l >"$SU_CACHE.tmp.$$" 2>&1; then
-        mv -f "$SU_CACHE.tmp.$$" "$SU_CACHE"
+# softwareupdate -l is slow enough that a closed terminal or a logout can end
+# the audit mid-call, which used to strand the half-written temp file in the
+# cache dir for good. EXIT alone is enough: bash 3.2 and 5 both run it when
+# killed by TERM or HUP, and naming those signals would instead make bash wait
+# for softwareupdate to finish before dying. SU_TMP is global because the trap
+# can fire after this function has returned.
+refresh_su_cache() { # <cache-file>
+    SU_TMP="$1.tmp.$$"
+    trap 'rm -f "$SU_TMP"' EXIT
+    if softwareupdate -l >"$SU_TMP" 2>&1; then
+        mv -f "$SU_TMP" "$1"
     else
-        rm -f "$SU_CACHE.tmp.$$"
+        rm -f "$SU_TMP"
     fi
+}
+if ((need_refresh)) && command -v softwareupdate >/dev/null 2>&1; then
+    refresh_su_cache "$SU_CACHE"
 fi
 if [[ -f $SU_CACHE ]]; then
     if grep -qiE 'no new software available|no software available|no updates' "$SU_CACHE" 2>/dev/null; then
