@@ -214,6 +214,48 @@ EOF
     [ -z "$output" ]
 }
 
+# Run the real refresh_su_cache against a stub softwareupdate that prints the
+# given text and exits 0. The cache starts out holding "previous scan".
+run_refresh_with_output() { # <softwareupdate-output>
+    sed -n '/^refresh_su_cache()/,/^}/p' "$SECURITY_AUDIT" >"$WORKDIR/refresh.bash"
+    grep -q 'refresh_su_cache()' "$WORKDIR/refresh.bash"
+    printf 'refresh_su_cache "$1"\n' >>"$WORKDIR/refresh.bash"
+
+    mkdir -p "$WORKDIR/su-bin" "$WORKDIR/su-cache-dir"
+    printf '%s\n' "$1" >"$WORKDIR/su-output"
+    printf '#!/bin/bash\ncat "%s"\n' "$WORKDIR/su-output" >"$WORKDIR/su-bin/softwareupdate"
+    chmod +x "$WORKDIR/su-bin/softwareupdate"
+    printf 'previous scan\n' >"$WORKDIR/su-cache-dir/softwareupdate.txt"
+
+    PATH="$WORKDIR/su-bin:$PATH" run bash "$WORKDIR/refresh.bash" \
+        "$WORKDIR/su-cache-dir/softwareupdate.txt"
+}
+
+@test "a completed softwareupdate scan replaces the cache" {
+    run_refresh_with_output 'Software Update Tool
+
+Finding available software
+No new software available.'
+    [ "$status" -eq 0 ]
+    grep -q 'No new software available' "$WORKDIR/su-cache-dir/softwareupdate.txt"
+    run ls -A "$WORKDIR/su-cache-dir"
+    [ "$output" = "softwareupdate.txt" ]
+}
+
+@test "a refused softwareupdate scan is not cached as a clean result" {
+    # Verbatim shape of a scan macOS refused because another was in flight:
+    # exit 0, and "No new software available." printed above the error.
+    run_refresh_with_output 'No new software available.
+Software Update Tool
+
+Finding available software
+Scan finished with error: Error Domain=SUMacControllerError Code=7507 "[SUMacControllerErrorAccessRequestDenied=7507] Access request was denied"'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORKDIR/su-cache-dir/softwareupdate.txt")" = "previous scan" ]
+    run ls -A "$WORKDIR/su-cache-dir"
+    [ "$output" = "softwareupdate.txt" ]
+}
+
 # ------------------------------------------------------------------------------
 # Bootstrap-derived expectations (pmset + SoftwareUpdate toggles). The
 # functions are extracted by name from chezmoi-security-audit and driven

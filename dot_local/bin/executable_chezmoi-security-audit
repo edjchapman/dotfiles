@@ -569,7 +569,12 @@ fi
 refresh_su_cache() { # <cache-file>
     SU_TMP="$1.tmp.$$"
     trap 'rm -f "$SU_TMP"' EXIT
-    if softwareupdate -l >"$SU_TMP" 2>&1; then
+    # The exit code is not enough: when macOS refuses the scan (another one in
+    # flight) softwareupdate still exits 0 and prints "No new software
+    # available." above the error, so caching it would report a scan that
+    # never ran as clean for the whole TTL.
+    if softwareupdate -l >"$SU_TMP" 2>&1 \
+        && ! grep -qE 'Scan finished with error|Error Domain=' "$SU_TMP"; then
         mv -f "$SU_TMP" "$1"
     else
         rm -f "$SU_TMP"
