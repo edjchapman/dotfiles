@@ -177,6 +177,43 @@ v=${1,,}
     [ "$output" = "0" ]
 }
 
+@test "an audit killed mid-softwareupdate leaves no temp file behind" {
+    # softwareupdate -l is slow, so a closed terminal or a logout can end the
+    # audit while the cache temp file is half-written. Behavioural: the real
+    # function is lifted out of the script and killed while a stub
+    # softwareupdate is still running.
+    sed -n '/^refresh_su_cache()/,/^}/p' "$SECURITY_AUDIT" >"$WORKDIR/refresh.bash"
+    grep -q 'refresh_su_cache()' "$WORKDIR/refresh.bash"
+    printf 'refresh_su_cache "$1"\n' >>"$WORKDIR/refresh.bash"
+
+    mkdir -p "$WORKDIR/su-bin" "$WORKDIR/su-cache-dir"
+    cat >"$WORKDIR/su-bin/softwareupdate" <<EOF
+#!/bin/bash
+echo \$\$ >"$WORKDIR/su.pid"
+exec sleep 30
+EOF
+    chmod +x "$WORKDIR/su-bin/softwareupdate"
+
+    # 3>&-: a background job holding bats' fd 3 open would hang the run.
+    PATH="$WORKDIR/su-bin:$PATH" bash "$WORKDIR/refresh.bash" \
+        "$WORKDIR/su-cache-dir/softwareupdate.txt" 3>&- &
+    local audit=$! tries=0 rc=0
+    until [ -s "$WORKDIR/su.pid" ]; do
+        ((tries++ < 100)) || return 1
+        sleep 0.05
+    done
+    # The temp file is there mid-run, so its absence below is the cleanup's doing.
+    ls "$WORKDIR/su-cache-dir"/softwareupdate.txt.tmp.*
+
+    kill -TERM "$audit"
+    wait "$audit" || rc=$?
+    kill "$(cat "$WORKDIR/su.pid")" 2>/dev/null || true
+
+    [ "$rc" -eq 143 ]
+    run ls -A "$WORKDIR/su-cache-dir"
+    [ -z "$output" ]
+}
+
 # ------------------------------------------------------------------------------
 # Bootstrap-derived expectations (pmset + SoftwareUpdate toggles). The
 # functions are extracted by name from chezmoi-security-audit and driven
