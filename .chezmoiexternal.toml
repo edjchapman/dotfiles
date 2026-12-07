@@ -1,7 +1,7 @@
 [".oh-my-zsh"]
     type = "archive"
     # Pinned to specific commit for reproducibility — update SHA periodically
-    url = "https://github.com/ohmyzsh/ohmyzsh/archive/f8277e5043302a15094bedffcaca48e497fbcbac.tar.gz"
+    url = "https://github.com/ohmyzsh/ohmyzsh/archive/2dee1cb94f5221de0bc13f4f3fa3680d58207f9e.tar.gz"
     exact = true
     stripComponents = 1
     refreshPeriod = "168h"
