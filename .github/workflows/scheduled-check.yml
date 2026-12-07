@@ -34,9 +34,14 @@ jobs:
               # installed above; brew is optional and skips gracefully.
               run: |
                   sudo apt-get update && sudo apt-get install -y shellcheck bats
-                  curl -sS https://webi.sh/shfmt | sh
-                  # Derive the gitleaks version from .pre-commit-config.yaml so this job and
-                  # the pre-commit hook never skew — update-precommit.yml bumps that one source.
+                  # Derive the shfmt and gitleaks versions from .pre-commit-config.yaml so
+                  # this job and the pre-commit hooks never skew — update-precommit.yml
+                  # bumps that one source. (shfmt releases disagree on layout, so
+                  # "latest" here failed fmt-check whenever it ran ahead of the pin.)
+                  shfmt_ver=$(grep -A2 'scop/pre-commit-shfmt' .pre-commit-config.yaml | sed -nE 's/.*rev:[[:space:]]*v?([0-9.]+).*/\1/p' | head -n1)
+                  : "${shfmt_ver:?shfmt rev not found in .pre-commit-config.yaml}"
+                  sudo curl -sSfL -o /usr/local/bin/shfmt "https://github.com/mvdan/sh/releases/download/v${shfmt_ver}/shfmt_v${shfmt_ver}_linux_amd64"
+                  sudo chmod +x /usr/local/bin/shfmt
                   gl_ver=$(grep -A2 'gitleaks/gitleaks' .pre-commit-config.yaml | sed -nE 's/.*rev:[[:space:]]*v?([0-9.]+).*/\1/p' | head -n1)
                   : "${gl_ver:?gitleaks rev not found in .pre-commit-config.yaml}"
                   curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${gl_ver}/gitleaks_${gl_ver}_linux_x64.tar.gz" \

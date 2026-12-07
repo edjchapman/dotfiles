@@ -25,6 +25,12 @@ jobs:
               env:
                   SHELLCHECK_OPTS: -s bash -e SC1071,SC2086
               with:
+                  # Pinned because this job fails on warnings and is a required
+                  # check: `stable` let ShellCheck 0.12.0 (new SC2337) block every
+                  # open PR on release day. Nothing bumps this automatically —
+                  # raise it by hand, fixing any new findings in the same PR.
+                  # Homebrew's ShellCheck (local `make lint`) floats ahead of it.
+                  version: v0.12.0
                   scandir: '.'
                   additional_files: 'executable_*'
                   ignore_paths: .git
@@ -34,13 +40,20 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+            - name: Read the shfmt version from .pre-commit-config.yaml
+              id: shfmt
+              # shfmt versions disagree on layout (3.15.0 moved `&&` inside
+              # `[[ ]]` to line starts), so every runner must use the same one.
+              # The scop/pre-commit-shfmt rev is the single pin: this job and
+              # scheduled-check.yml derive from it, and update-precommit.yml
+              # bumps it. Only Homebrew's shfmt (local `make fmt-check`) floats.
+              run: |
+                  ver=$(grep -A2 'scop/pre-commit-shfmt' .pre-commit-config.yaml | sed -nE 's/.*rev:[[:space:]]*v?([0-9.]+).*/\1/p' | head -n1)
+                  : "${ver:?shfmt rev not found in .pre-commit-config.yaml}"
+                  echo "version=$ver" >>"$GITHUB_OUTPUT"
             - uses: mfinelli/setup-shfmt@a25fda4c1fe115aec0f85e04126610841bc3141d  # v4
               with:
-                  # Keep in step with the scop/pre-commit-shfmt rev in
-                  # .pre-commit-config.yaml; brew and scheduled-check.yml run the
-                  # latest. Versions disagree on layout (3.15.0 moved `&&` inside
-                  # `[[ ]]` to line starts), so a lagging pin fails one of them.
-                  shfmt-version: 3.15.0
+                  shfmt-version: ${{ steps.shfmt.outputs.version }}
             - run: make fmt-check
 
     yaml:
