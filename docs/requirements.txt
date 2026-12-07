@@ -2,7 +2,7 @@
 # Keep alphabetised so `sort -c` passes the pre-commit hook.
 # mkdocs-macros-plugin omitted — its Jinja2 `{{ }}` syntax collides with
 # chezmoi templates that the docs frequently reference verbatim.
-mkdocs-git-revision-date-localized-plugin==1.7.2
+mkdocs-git-revision-date-localized-plugin==1.7.3
 mkdocs-glightbox==0.5.3
 mkdocs-include-markdown-plugin==7.3.2
 mkdocs-material[imaging]==9.8.2
