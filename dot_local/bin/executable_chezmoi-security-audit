@@ -160,34 +160,44 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# Remote Apple Events — a legacy remote-AppleScript service that should stay off
-# (macOS default). There is no unprivileged read of systemsetup's flag, so
-# introspect the launchd daemon it toggles (com.apple.AEServer): disabled => off
-# (good), enabled => on (bad). Unknown/unreadable => skip, never a false fail.
+# Remote Apple Events (legacy remote AppleScript) and SSH remote login — both
+# should stay off, the macOS default. Reading systemsetup's flags needs Full
+# Disk Access, so judge the launchd daemon each one toggles instead.
+#
+# `launchctl print-disabled system` lists only daemons whose switch has been
+# flipped at some point, and both daemons ship with Disabled=true in their
+# plist. A daemon absent from a real listing has therefore never been switched
+# on, which is a pass: skipping it left both checks unjudged for good on any
+# machine where Sharing was never touched.
+#
+# An empty listing means launchctl gave no answer, and a state that is neither
+# spelling of on or off is not ours to judge: both skip, never a false fail.
 # ------------------------------------------------------------------------------
-rae=$(launchctl print-disabled system 2>/dev/null | grep -i 'com.apple.AEServer')
-if grep -qiE 'AEServer" => (true|disabled)' <<<"$rae"; then
-    check "Remote Apple Events off" ok
-elif grep -qiE 'AEServer" => (false|enabled)' <<<"$rae"; then
-    check "Remote Apple Events off" fail "remote AppleScript enabled — \`sudo systemsetup -setremoteappleevents off\` (needs Full Disk Access) or disable via System Settings ➜ General ➜ Sharing"
-else
-    check "Remote Apple Events off" skip
-fi
 
-# ------------------------------------------------------------------------------
-# SSH remote login (sshd) — should stay OFF (macOS default). systemsetup
-# -getremotelogin needs Full Disk Access, so introspect the launchd daemon it
-# toggles (com.openssh.sshd) exactly like Remote Apple Events above: disabled =>
-# off (good), enabled => on (bad); unknown/unreadable => skip, never a false fail.
-# ------------------------------------------------------------------------------
-sshd_state=$(launchctl print-disabled system 2>/dev/null | grep -i 'com.openssh.sshd')
-if grep -qiE 'sshd" => (true|disabled)' <<<"$sshd_state"; then
-    check "SSH remote login off" ok
-elif grep -qiE 'sshd" => (false|enabled)' <<<"$sshd_state"; then
-    check "SSH remote login off" fail "SSH remote login enabled — \`sudo systemsetup -f -setremotelogin off\` or System Settings ➜ General ➜ Sharing ➜ Remote Login"
-else
-    check "SSH remote login off" skip
-fi
+# check_remote_service <check name> <launchd label> <failure detail>
+check_remote_service() {
+    local name=$1 label=$2 detail=$3
+    local listing entry
+    listing=$(launchctl print-disabled system 2>/dev/null)
+    if [[ -z $listing ]]; then
+        check "$name" skip
+        return
+    fi
+    entry=$(grep -iF "\"$label\" =>" <<<"$listing")
+    if [[ -z $entry ]]; then
+        check "$name" ok
+    elif grep -qiE '=> (false|enabled)' <<<"$entry"; then
+        check "$name" fail "$detail"
+    elif grep -qiE '=> (true|disabled)' <<<"$entry"; then
+        check "$name" ok
+    else
+        check "$name" skip
+    fi
+}
+check_remote_service "Remote Apple Events off" com.apple.AEServer \
+    "remote AppleScript enabled — \`sudo systemsetup -setremoteappleevents off\` (needs Full Disk Access) or disable via System Settings ➜ General ➜ Sharing"
+check_remote_service "SSH remote login off" com.openssh.sshd \
+    "SSH remote login enabled — \`sudo systemsetup -f -setremotelogin off\` or System Settings ➜ General ➜ Sharing ➜ Remote Login"
 
 # ------------------------------------------------------------------------------
 # NordVPN's Shield extension caused the Oct–Nov 2026 Wi-Fi latency spells

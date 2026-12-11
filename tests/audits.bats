@@ -641,6 +641,83 @@ $(shield_line 'activated enabled')"
 }
 
 # ------------------------------------------------------------------------------
+# Remote services (Remote Apple Events, SSH remote login). The check is
+# extracted by name and driven against a stubbed launchctl, so neither the real
+# machine's Sharing settings nor a missing launchctl (Linux CI) can affect it.
+# ------------------------------------------------------------------------------
+
+# run_remote_service <listing> — judge com.openssh.sshd against the listing and
+# print "<ok>\t<fail>\t<skip>" then any failure lines.
+run_remote_service() {
+    local fn
+    : >"$WORKDIR/remote.bash"
+    for fn in check check_remote_service; do
+        sed -n "/^$fn()/,/^}/p" "$SECURITY_AUDIT" >>"$WORKDIR/remote.bash"
+    done
+    grep -q '^check_remote_service()' "$WORKDIR/remote.bash"
+
+    mkdir -p "$WORKDIR/bin"
+    printf '%s' "$1" >"$WORKDIR/launchctl.out"
+    printf '#!/bin/sh\ncat "%s/launchctl.out"\n' "$WORKDIR" >"$WORKDIR/bin/launchctl"
+    chmod +x "$WORKDIR/bin/launchctl"
+
+    PATH="$WORKDIR/bin:/usr/bin:/bin" run bash -c '
+        set -uo pipefail
+        OK=0 FAIL=0 SKIP=0 FAILED=()
+        source "$1"
+        check_remote_service "SSH remote login off" com.openssh.sshd "remote login enabled, switch it off"
+        printf "%s\t%s\t%s\n" "$OK" "$FAIL" "$SKIP"
+        printf "%s\n" "${FAILED[@]:-}"
+    ' _ "$WORKDIR/remote.bash"
+}
+
+disabled_listing() { # <entry line>...
+    printf '\tdisabled services = {\n'
+    printf '\t\t%s\n' "$@"
+    printf '\t}\n'
+}
+
+@test "remote service: an override switching it off passes" {
+    run_remote_service "$(disabled_listing '"com.openssh.sshd" => disabled')"
+    [ "$status" -eq 0 ]
+    [[ "${lines[0]}" == $'1\t0\t0' ]]
+}
+
+@test "remote service: an override switching it on fails and carries the fix" {
+    run_remote_service "$(disabled_listing '"com.openssh.sshd" => enabled')"
+    [ "$status" -eq 0 ]
+    [[ "${lines[0]}" == $'0\t1\t0' ]]
+    [[ "$output" == *"SSH remote login off — remote login enabled, switch it off"* ]]
+}
+
+@test "remote service: the older true/false spellings are judged the same way" {
+    run_remote_service "$(disabled_listing '"com.openssh.sshd" => true')"
+    [[ "${lines[0]}" == $'1\t0\t0' ]]
+    run_remote_service "$(disabled_listing '"com.openssh.sshd" => false')"
+    [[ "${lines[0]}" == $'0\t1\t0' ]]
+}
+
+@test "remote service: absent from a real listing passes as never switched on" {
+    run_remote_service "$(disabled_listing '"com.apple.ftpd" => disabled' '"com.example.other" => enabled')"
+    [[ "${lines[0]}" == $'1\t0\t0' ]]
+}
+
+@test "remote service: another daemon's override is not mistaken for this one" {
+    run_remote_service "$(disabled_listing '"com.openssh.sshd-helper" => enabled' '"com.apple.AEServer" => enabled')"
+    [[ "${lines[0]}" == $'1\t0\t0' ]]
+}
+
+@test "remote service: an empty listing skips rather than passes" {
+    run_remote_service ""
+    [[ "${lines[0]}" == $'0\t0\t1' ]]
+}
+
+@test "remote service: an unrecognised state skips rather than passes or fails" {
+    run_remote_service "$(disabled_listing '"com.openssh.sshd" => pending')"
+    [[ "${lines[0]}" == $'0\t0\t1' ]]
+}
+
+# ------------------------------------------------------------------------------
 # Orphaned launch items. The checks are extracted by name and driven against a
 # scratch $HOME, a scratch stand-in for /Library and a stubbed plutil, so
 # neither the real machine's launch items nor a missing plutil (Linux CI) can
