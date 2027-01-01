@@ -52,7 +52,7 @@ jobs:
               # action does not fail on one that doesn't: it caches the empty
               # result and restores zero packages from then on, as it did when
               # the image dropped libgdk-pixbuf2.0-dev.
-              uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82  # v2.0.4
+              uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899  # v2.1.0
               with:
                   packages: libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libffi-dev
                   version: 1.0
