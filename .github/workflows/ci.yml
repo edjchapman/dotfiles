@@ -51,7 +51,7 @@ jobs:
                   ver=$(grep -A2 'scop/pre-commit-shfmt' .pre-commit-config.yaml | sed -nE 's/.*rev:[[:space:]]*v?([0-9.]+).*/\1/p' | head -n1)
                   : "${ver:?shfmt rev not found in .pre-commit-config.yaml}"
                   echo "version=$ver" >>"$GITHUB_OUTPUT"
-            - uses: mfinelli/setup-shfmt@a25fda4c1fe115aec0f85e04126610841bc3141d  # v4
+            - uses: mfinelli/setup-shfmt@3322b7e3451eefe35e3b34bc5f22218f232096f2  # v5.0.0
               with:
                   shfmt-version: ${{ steps.shfmt.outputs.version }}
             - run: make fmt-check
