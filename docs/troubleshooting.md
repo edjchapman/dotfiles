@@ -132,6 +132,16 @@ brew install --cask --force <cask>
 
 Never use `brew uninstall --zap` here: `--zap` deletes application support data (browser profiles, bookmarks, licences), not just the app.
 
+### `brewup` says another run is in progress
+
+**Not a bug.** The first terminal of the day starts the daily run in the background, and only one `brewup` runs at a time — two `brew upgrade` processes lock each other out of half the packages and both report a failure. Follow the running one with `brewlog`, and re-run `brewup` once it finishes only if something was left over.
+
+If nothing is running, the lock was left by a killed run. It clears itself in the next new shell once it is an hour old; to clear it now:
+
+```bash
+rmdir ~/.cache/brewup.lock
+```
+
 ### `brew upgrade` touches a self-updating app (Chrome, Brave)
 
 **Not a bug.** Casks marked `auto_updates true` are normally skipped without `--greedy`, but `HOMEBREW_UPGRADE_AUTO_UPDATES_CASKS` defaults to on, so Homebrew reads the real version out of the installed app's `Info.plist` and re-syncs when the app has fallen behind the tap. That is how an app updated in place by its own updater (Chrome's Keystone, which writes to `/Applications` as root) gets reconciled with Homebrew's records.

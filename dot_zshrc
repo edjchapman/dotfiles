@@ -148,35 +148,59 @@ brewup() {
   # if it is ever called before/without the block above (e.g. sourced in
   # isolation, which is how the bats suite drives it).
   local marker="${BREWUP_FAIL:-$HOME/.cache/brewup.failed}"
+  local lock="${BREWUP_LOCK:-$HOME/.cache/brewup.lock}"
+  local own_lock=0
 
-  print -P "\n%F{cyan}==> brew upgrade%f"
-  if ! command brew upgrade; then
-    print -P "%F{red}brew upgrade failed%f"
-    rc=1
+  # One run at a time, whoever starts it. The first terminal of the day starts
+  # the daily runner below, which is exactly when a manual `brewup` gets typed;
+  # two `brew upgrade` processes then lock each other out of half the packages
+  # and both record a failure for an upgrade that, between them, succeeded.
+  # The daily runner takes the lock itself and says so via _brewup_lock_held.
+  # A refused run leaves the marker alone: nothing was attempted.
+  if [[ -z ${_brewup_lock_held:-} ]]; then
+    mkdir -p "${lock:h}"
+    if ! mkdir "$lock" 2>/dev/null; then
+      print -P "%F{yellow}brewup: another run is in progress — follow it with 'brewlog'.%f"
+      print -r -- "A lock left by a killed run ($lock) clears itself after an hour."
+      return 75
+    fi
+    own_lock=1
   fi
 
-  print -P "\n%F{cyan}==> brew doctor%f"
-  if ! command brew doctor; then
-    print -P "%F{yellow}brew doctor reported issues (non-fatal)%f"
-  fi
+  # `always` so Ctrl-C mid-upgrade still releases the lock.
+  {
+    print -P "\n%F{cyan}==> brew upgrade%f"
+    if ! command brew upgrade; then
+      print -P "%F{red}brew upgrade failed%f"
+      rc=1
+    fi
 
-  print -P "\n%F{cyan}==> brew cleanup%f"
-  command brew cleanup
+    print -P "\n%F{cyan}==> brew doctor%f"
+    if ! command brew doctor; then
+      print -P "%F{yellow}brew doctor reported issues (non-fatal)%f"
+    fi
 
-  if (( rc == 0 )); then
-    rm -f "$marker"
-    print -P "\n%F{green}Done.%f\n"
-  else
-    date '+%Y-%m-%d %H:%M:%S' >| "$marker"
-    print -P "\n%F{red}Done, with a failed upgrade — see 'brewlog'.%f\n"
-  fi
+    print -P "\n%F{cyan}==> brew cleanup%f"
+    command brew cleanup
+
+    if (( rc == 0 )); then
+      rm -f "$marker"
+      print -P "\n%F{green}Done.%f\n"
+    else
+      date '+%Y-%m-%d %H:%M:%S' >| "$marker"
+      print -P "\n%F{red}Done, with a failed upgrade — see 'brewlog'.%f\n"
+    fi
+  } always {
+    (( own_lock )) && rmdir "$lock" 2>/dev/null
+  }
   return $rc
 }
 
 # Auto-run brewup once per day on first terminal shell. Output is appended to
 # ~/.cache/brewup.log (last ~2000 lines kept); `brewlog` tails it.
 # A directory-based lock prevents concurrent runs when multiple shells
-# open in quick succession. Stale locks (>1h) are cleared on next entry.
+# open in quick succession; brewup() takes the same lock for a manual run.
+# Stale locks (>1h) are cleared on next entry.
 # Paths are defined above, next to brewup() itself.
 #
 # Terminal shells only: IDEs and their updaters start an interactive shell with
@@ -198,6 +222,9 @@ if [[ -t 0 && -t 1 ]] && [[ ! -f "$BREWUP_STAMP" || "$(date +%F)" != "$(cat "$BR
   (
     if mkdir "$BREWUP_LOCK" 2>/dev/null; then
       trap 'rmdir "$BREWUP_LOCK" 2>/dev/null' EXIT INT TERM HUP
+      # Unexported and confined to this subshell: tells brewup() the lock it
+      # would otherwise take is already held on its behalf.
+      _brewup_lock_held=1
       {
         echo "=== brewup $(date '+%Y-%m-%d %H:%M:%S') ==="
         # brewup() owns the failure marker; this runner owns only the daily
