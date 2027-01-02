@@ -617,20 +617,103 @@ EOF
     [ "$output" = "1" ]
 }
 
+# Extract brewup() alone, with a brew stub that records each subcommand and,
+# during `upgrade`, whether the run lock exists at that moment. Callers must put
+# $TMPHOME/bin first on PATH — an unstubbed brewup() would upgrade real packages.
+stage_brewup_with_recording_brew() {
+    sed -n '/^brewup()/,/^}/p' "$ZSHRC" >"$TMPHOME/brewup.zsh"
+    grep -q '^brewup()' "$TMPHOME/brewup.zsh"
+    cat >"$TMPHOME/bin/brew" <<EOF
+#!/bin/sh
+echo "\$1" >>"$TMPHOME/brew-calls"
+if [ "\$1" = "upgrade" ]; then
+    [ -d "$HOME/.cache/brewup.lock" ] && echo held >"$TMPHOME/lock-during-upgrade"
+    [ "\${FAIL_UPGRADE:-0}" = "1" ] && exit 1
+fi
+exit 0
+EOF
+    chmod +x "$TMPHOME/bin/brew"
+}
+
+@test "brewup refuses to start while another run holds the lock" {
+    # Two `brew upgrade` processes lock each other out of half the packages and
+    # both report failure. The refused run must touch nothing: not brew, not the
+    # other run's lock, and not the marker — it attempted no upgrade.
+    command -v zsh >/dev/null || skip "zsh not available"
+    stage_brewup_with_recording_brew
+    mkdir "$HOME/.cache/brewup.lock"
+    printf '2026-08-14 09:00:00\n' >"$HOME/.cache/brewup.failed"
+
+    run env PATH="$TMPHOME/bin:/usr/bin:/bin" zsh -c "source '$TMPHOME/brewup.zsh'; brewup"
+    [ "$status" -eq 75 ]
+    [[ "$output" == *"another run is in progress"* ]]
+    [ ! -e "$TMPHOME/brew-calls" ]
+    [ -d "$HOME/.cache/brewup.lock" ]
+    [ "$(cat "$HOME/.cache/brewup.failed")" = "2026-08-14 09:00:00" ]
+}
+
+@test "brewup holds the lock for its run and releases it afterwards" {
+    command -v zsh >/dev/null || skip "zsh not available"
+    stage_brewup_with_recording_brew
+
+    run env PATH="$TMPHOME/bin:/usr/bin:/bin" zsh -c "source '$TMPHOME/brewup.zsh'; brewup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMPHOME/lock-during-upgrade")" = "held" ]
+    [ ! -e "$HOME/.cache/brewup.lock" ]
+
+    # A failed upgrade must release it too, or the next run is refused.
+    run env FAIL_UPGRADE=1 PATH="$TMPHOME/bin:/usr/bin:/bin" zsh -c "source '$TMPHOME/brewup.zsh'; brewup"
+    [ "$status" -ne 0 ]
+    [ ! -e "$HOME/.cache/brewup.lock" ]
+}
+
+@test "brewup leaves alone a lock its caller already holds" {
+    # The daily runner's side of the handoff: it owns the lock, so brewup()
+    # must neither refuse to run nor release it early.
+    command -v zsh >/dev/null || skip "zsh not available"
+    stage_brewup_with_recording_brew
+    mkdir "$HOME/.cache/brewup.lock"
+
+    run env PATH="$TMPHOME/bin:/usr/bin:/bin" zsh -c "source '$TMPHOME/brewup.zsh'; _brewup_lock_held=1; brewup"
+    [ "$status" -eq 0 ]
+    grep -qx upgrade "$TMPHOME/brew-calls"
+    [ -d "$HOME/.cache/brewup.lock" ]
+}
+
 # Write a zsh script that runs dot_zshrc's daily-runner block against a stubbed
-# brewup(). The runner is disowned, so the script itself waits for the stamp —
-# up to $1 tenths of a second — and nothing outlives it.
+# brewup() — or against the definition given as $2. The runner is disowned, so
+# the script itself waits for the stamp — up to $1 tenths of a second — and
+# nothing outlives it.
 stage_daily_runner() {
+    local brewup_def='brewup() { print ran; }'
+    [ $# -ge 2 ] && brewup_def=$2
     sed -n '/^# Auto-run brewup once per day/,/^# Short aliases/p' "$ZSHRC" >"$TMPHOME/runner.zsh"
     grep -q 'BREWUP_STAMP' "$TMPHOME/runner.zsh"
     cat >"$TMPHOME/drive.zsh" <<EOF
 BREWUP_STAMP='$HOME/.cache/brewup.last'
 BREWUP_LOG='$HOME/.cache/brewup.log'
 BREWUP_LOCK='$HOME/.cache/brewup.lock'
-brewup() { print ran; }
+$brewup_def
 source '$TMPHOME/runner.zsh'
 for _ in {1..$1}; do [[ -f \$BREWUP_STAMP ]] && break; sleep 0.1; done
 EOF
+}
+
+@test "daily runner is not locked out by its own lock" {
+    # Both halves together: the runner takes the lock, then the real brewup()
+    # must recognise it as its caller's and run, where a second taker is refused.
+    command -v zsh >/dev/null || skip "zsh not available"
+    command -v python3 >/dev/null || skip "python3 not available (needed for a pty)"
+    stage_brewup_with_recording_brew
+    stage_daily_runner 50 "PATH='$TMPHOME/bin:/usr/bin:/bin'; source '$TMPHOME/brewup.zsh'"
+
+    run python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' zsh "$TMPHOME/drive.zsh" </dev/null
+    [ "$status" -eq 0 ]
+    [ "$(cat "$HOME/.cache/brewup.last")" = "$(date +%F)" ]
+    grep -qx upgrade "$TMPHOME/brew-calls"
+    [ "$(cat "$TMPHOME/lock-during-upgrade")" = "held" ]
+    run grep -c 'another run is in progress' "$HOME/.cache/brewup.log"
+    [ "$output" = "0" ]
 }
 
 @test "daily runner starts brewup from a shell on a terminal" {
